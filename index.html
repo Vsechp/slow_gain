@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Курьер Профит — учёт смен и реального заработка</title>
+<meta name="theme-color" content="#0f172a">
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--line:#334155;--tx:#f1f5f9;--mut:#94a3b8;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--acc:#38bdf8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.4 system-ui,sans-serif;padding:0 16px 80px}
+main{max-width:640px;margin:0 auto}
+h1{font-size:22px;margin:20px 0 4px}h2{font-size:16px;margin:0 0 10px;color:var(--mut);font-weight:600}
+.sub{color:var(--mut);font-size:14px;margin-bottom:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat b{display:block;font-size:22px}.stat span{color:var(--mut);font-size:13px}
+label{display:block;font-size:13px;color:var(--mut);margin-bottom:4px}
+input,select{width:100%;padding:11px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--tx);font-size:16px}
+button{width:100%;padding:13px;border:0;border-radius:10px;background:var(--acc);color:#04202e;font-weight:700;font-size:16px;margin-top:12px;cursor:pointer}
+button.ghost{background:transparent;color:var(--mut);border:1px solid var(--line);margin-top:8px}
+.bar{height:12px;background:var(--bg);border-radius:6px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:var(--ok);width:0;transition:width .3s}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:right}
+td:first-child,th:first-child{text-align:left}th{color:var(--mut);font-weight:500}
+.x{background:none;border:0;color:var(--bad);width:auto;margin:0;padding:2px 8px;font-size:16px}
+.hint{font-size:13px;color:var(--mut);margin-top:8px}
+.pro{border-color:var(--warn)}
+</style>
+</head>
+<body>
+<main>
+<h1>🛵 Курьер Профит</h1>
+<div class="sub">Сколько ты зарабатываешь на самом деле — за вычетом бензина, аренды и налога.</div>
+
+<div class="card">
+  <h2>Этот месяц</h2>
+  <div class="grid">
+    <div class="stat"><b id="sNet">0 ₽</b><span>чистыми</span></div>
+    <div class="stat"><b id="sHour">0 ₽</b><span>чистыми в час</span></div>
+    <div class="stat"><b id="sShifts">0</b><span>смен</span></div>
+    <div class="stat"><b id="sTax">0 ₽</b><span>отложить на налог</span></div>
+  </div>
+  <div class="bar"><i id="goalBar"></i></div>
+  <div class="hint" id="goalTxt"></div>
+</div>
+
+<div class="card">
+  <h2>Добавить смену</h2>
+  <div class="grid">
+    <div><label>Дата</label><input type="date" id="fDate"></div>
+    <div><label>Часов</label><input type="number" id="fHours" step="0.5" inputmode="decimal" placeholder="6"></div>
+    <div><label>Заказов</label><input type="number" id="fOrders" inputmode="numeric" placeholder="14"></div>
+    <div><label>Доход (с чаевыми), ₽</label><input type="number" id="fIncome" inputmode="decimal" placeholder="2500"></div>
+    <div><label>Бензин/расходы, ₽</label><input type="number" id="fCost" inputmode="decimal" placeholder="300"></div>
+    <div><label>Аренда/сервис, ₽</label><input type="number" id="fRent" inputmode="decimal" placeholder="0"></div>
+  </div>
+  <button id="add">Сохранить смену</button>
+</div>
+
+<div class="card">
+  <h2>Настройки</h2>
+  <div class="grid">
+    <div><label>Цель на месяц, ₽ чистыми</label><input type="number" id="cfgGoal" inputmode="numeric"></div>
+    <div><label>Налог</label>
+      <select id="cfgTax"><option value="0">Нет (не самозанятый)</option><option value="4">НПД 4%</option><option value="6">НПД 6%</option></select></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Лучшие дни недели (чистыми в час)</h2>
+  <table id="dow"></table>
+  <div class="hint">Выходи туда, где чистый заработок в час выше — это бесплатный рост дохода.</div>
+</div>
+
+<div class="card">
+  <h2>История</h2>
+  <table id="hist"></table>
+  <button class="ghost" id="csv">Скачать CSV</button>
+</div>
+
+<div class="card pro">
+  <h2>⭐ Pro — скоро</h2>
+  <div class="hint">Календарь-прогноз, учёт нескольких сервисов, напоминания о налоге, облачная синхронизация. Хочешь первым? Оставь контакт:</div>
+  <input id="fMail" placeholder="Telegram @ник или email" style="margin-top:8px">
+  <button class="ghost" id="wait">Записаться в лист ожидания</button>
+  <div class="hint" id="waitOk"></div>
+</div>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const K='kp_v1';
+let S;
+try{S=JSON.parse(localStorage.getItem(K))}catch(e){}
+S=S||{shifts:[],goal:100000,tax:4,wait:''};
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
+const rub=n=>Math.round(n).toLocaleString('ru-RU')+' ₽';
+const num=v=>parseFloat(v)||0;
+const net=s=>{const inc=s.income;const tax=inc*S.tax/100;return inc-tax-s.cost-s.rent};
+
+$('fDate').valueAsDate=new Date();
+$('cfgGoal').value=S.goal;$('cfgTax').value=String(S.tax);
+$('cfgGoal').onchange=()=>{S.goal=num($('cfgGoal').value)||100000;save();render()};
+$('cfgTax').onchange=()=>{S.tax=num($('cfgTax').value);save();render()};
+
+$('add').onclick=()=>{
+  const s={id:Date.now(),date:$('fDate').value,hours:num($('fHours').value),orders:num($('fOrders').value),
+    income:num($('fIncome').value),cost:num($('fCost').value),rent:num($('fRent').value)};
+  if(!s.date||s.hours<=0||s.income<=0){alert('Укажи дату, часы и доход');return}
+  S.shifts.push(s);save();
+  ['fHours','fOrders','fIncome','fCost','fRent'].forEach(i=>$(i).value='');
+  render();
+};
+window.del=id=>{S.shifts=S.shifts.filter(s=>s.id!==id);save();render()};
+
+$('csv').onclick=()=>{
+  const rows=[['date','hours','orders','income','cost','rent','net']].concat(
+    S.shifts.map(s=>[s.date,s.hours,s.orders,s.income,s.cost,s.rent,Math.round(net(s))]));
+  const b=new Blob([rows.map(r=>r.join(',')).join('\n')],{type:'text/csv'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='smeny.csv';a.click();
+};
+$('wait').onclick=()=>{
+  const v=$('fMail').value.trim();if(!v)return;
+  S.wait=v;save();$('waitOk').textContent='Записал ✓';
+};
+
+function render(){
+  const now=new Date(),ym=now.toISOString().slice(0,7);
+  const m=S.shifts.filter(s=>s.date.startsWith(ym));
+  const n=m.reduce((a,s)=>a+net(s),0),h=m.reduce((a,s)=>a+s.hours,0);
+  const tax=m.reduce((a,s)=>a+s.income*S.tax/100,0);
+  $('sNet').textContent=rub(n);$('sHour').textContent=h?rub(n/h):'0 ₽';
+  $('sShifts').textContent=m.length;$('sTax').textContent=rub(tax);
+  const p=Math.min(100,n/S.goal*100);$('goalBar').style.width=p+'%';
+  const dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(),left=dim-now.getDate();
+  const need=Math.max(0,S.goal-n);
+  $('goalTxt').textContent=need?`До цели ${rub(need)}. Осталось дней: ${left}`+(left?` → нужно ~${rub(need/left)} чистыми в день`:''):'Цель месяца выполнена 🎉';
+  const names=['Вс','Пн','Вт','Ср','Чт','Пт','Сб'],d={};
+  S.shifts.forEach(s=>{const w=new Date(s.date).getDay();d[w]=d[w]||{n:0,h:0};d[w].n+=net(s);d[w].h+=s.hours});
+  const rows=Object.entries(d).map(([w,v])=>[names[w],v.h?v.n/v.h:0]).sort((a,b)=>b[1]-a[1]);
+  $('dow').innerHTML=rows.length?rows.map(r=>`<tr><td>${r[0]}</td><td>${rub(r[1])}/ч</td></tr>`).join(''):'<tr><td>Добавь хотя бы одну смену</td></tr>';
+  const hs=[...S.shifts].sort((a,b)=>b.date.localeCompare(a.date));
+  $('hist').innerHTML=hs.length?'<tr><th>Дата</th><th>Часы</th><th>Чистыми</th><th>₽/ч</th><th></th></tr>'+
+    hs.map(s=>`<tr><td>${s.date.slice(5)}</td><td>${s.hours}</td><td>${rub(net(s))}</td><td>${rub(net(s)/s.hours)}</td><td><button class="x" onclick="del(${s.id})">✕</button></td></tr>`).join(''):'<tr><td>Пока пусто</td></tr>';
+}
+render();
+</script>
+</body>
+</html>
